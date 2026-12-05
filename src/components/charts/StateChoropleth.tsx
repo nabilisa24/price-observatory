@@ -109,8 +109,11 @@ export function StateChoropleth({
           },
         ],
       });
+      if (cancelled) return;
       setReady(true);
-      observer = new ResizeObserver(() => chart?.resize());
+      observer = new ResizeObserver(() => {
+        if (chart && !chart.isDisposed()) chart.resize();
+      });
       observer.observe(ref.current);
     })();
 

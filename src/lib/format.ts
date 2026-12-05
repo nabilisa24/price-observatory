@@ -52,7 +52,7 @@ export function titleCase(value: string): string {
   return value
     .toLowerCase()
     .split(/\s+/)
-    .map((w) => (w.length > 2 ? w[0].toUpperCase() + w.slice(1) : w))
+    .map((w) => (w === "-" ? "—" : w.length > 2 ? w[0].toUpperCase() + w.slice(1) : w))
     .join(" ");
 }
 

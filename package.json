@@ -11,7 +11,8 @@
     "etl": "python etl/download.py && python etl/ingest.py",
     "test:api": ".venv/Scripts/python.exe services/api/smoke_test.py",
     "test:ui": "node scripts/ui-test.cjs",
-    "shots": "node scripts/shots.cjs"
+    "shots": "node scripts/shots.cjs",
+    "shots:portfolio": "node scripts/portfolio-shots.cjs"
   },
   "dependencies": {
     "echarts": "^6.1.0",

@@ -4,6 +4,7 @@ import { LocationWorkbench } from "@/components/locations/LocationWorkbench";
 import { getServer } from "@/lib/api";
 import type { ItemOption, LocationComparison } from "@/lib/types";
 import { monthLabel } from "@/lib/format";
+import { pickDefaultItem } from "@/lib/items";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +32,8 @@ export default async function LocationsPage({
   }
 
   const requested = Number(params.item);
-  const initialItem =
-    options.find((o) => o.item_code === requested) ??
-    options.find((o) => (o.months ?? 0) >= 14) ??
-    options[0];
+  // Continue the Overview lead story on the comparison page.
+  const initialItem = pickDefaultItem(options, requested, "TIMUN");
 
   let initial: LocationComparison;
   try {

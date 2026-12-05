@@ -23,6 +23,8 @@ export function BasketWorkbench({ suggestions }: { suggestions: Candidate[] }) {
   function add(line: { item_code: number; item: string; unit: string }) {
     setBasket(null);
     setError(null);
+    setResults(null);
+    setQuery("");
     setLines((current) => {
       if (current.some((l) => l.item_code === line.item_code)) {
         setNotice(`${titleCase(line.item)} is already in the basket — quantity increased.`);

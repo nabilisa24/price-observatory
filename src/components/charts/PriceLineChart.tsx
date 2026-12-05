@@ -148,7 +148,9 @@ export function PriceLineChart({
       series,
     });
 
-    const observer = new ResizeObserver(() => chart.resize());
+    const observer = new ResizeObserver(() => {
+      if (!chart.isDisposed()) chart.resize();
+    });
     observer.observe(el);
     return () => {
       observer.disconnect();

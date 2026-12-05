@@ -3,6 +3,7 @@ import { ErrorNotice } from "@/components/ui/States";
 import { ForecastWorkbench } from "@/components/forecast/ForecastWorkbench";
 import { getServer } from "@/lib/api";
 import type { ForecastResponse, ItemOption } from "@/lib/types";
+import { pickDefaultItem } from "@/lib/items";
 
 export const dynamic = "force-dynamic";
 
@@ -35,10 +36,7 @@ export default async function ForecastPage({
   }
 
   const requested = Number(params.item);
-  const initialItem =
-    options.find((o) => o.item_code === requested) ??
-    options.find((o) => (o.months ?? 0) >= 14) ??
-    options[0];
+  const initialItem = pickDefaultItem(options, requested);
 
   let initial: ForecastResponse;
   try {
