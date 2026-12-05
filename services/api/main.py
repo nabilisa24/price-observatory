@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import calendar
 import datetime as dt
+import logging
+import os
+import uuid
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -20,23 +23,37 @@ import db
 from analytics import (
     describe,
     iqr_flags,
-    mae,
-    mape,
     month_add,
     month_label,
     ols_fit,
     pct_change,
     quantiles,
-    rmse,
 )
+from models import forecast as run_forecast
+from models import isolation_flags, warm_models
 
-app = FastAPI(title="The Price Observatory API", version="1.0.0")
+logger = logging.getLogger("price_observatory")
+warm_models()
+
+app = FastAPI(title="The Price Observatory API", version="1.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[
+        origin.strip()
+        for origin in os.environ.get(
+            "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",")
+        if origin.strip()
+    ],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
+
+
+@app.get("/health")
+def health_check():
+    """Plain health endpoint for hosting platforms."""
+    return {"ok": True}
 
 
 @app.exception_handler(HTTPException)
@@ -64,9 +81,17 @@ async def validation_error(_: Request, exc: RequestValidationError):
 
 @app.exception_handler(Exception)
 async def unhandled_error(_: Request, exc: Exception):
+    reference = uuid.uuid4().hex[:8]
+    logger.exception("Unhandled analytics error (reference %s)", reference)
     return JSONResponse(
         status_code=500,
-        content={"error": {"code": 500, "message": f"Analytics query failed: {exc}"}},
+        content={
+            "error": {
+                "code": 500,
+                "message": "The analytics service could not complete this request.",
+                "reference": reference,
+            }
+        },
     )
 
 
@@ -168,28 +193,24 @@ def data_status():
 @app.get("/api/data/sources")
 def data_sources():
     meta = db.meta()
+    recorded = db.rows(
+        "SELECT source_id, source_name, dataset_name, source_url, last_updated,"
+        " attribution, license, coverage, description FROM data_sources ORDER BY source_id"
+    )
     return {
-        "sources": [
+        "sources": recorded
+        or [
             {
+                "source_id": 1,
                 "source_name": "Ministry of Domestic Trade (KPDN)",
                 "dataset_name": "PriceCatcher: Transactional Records",
                 "source_url": "https://data.gov.my/data-catalogue/pricecatcher",
-                "description": "Daily retail price observations collected by groundstaff at premises across Malaysia.",
+                "description": "Daily retail price observations across Malaysia.",
                 "license": meta.get("license", "CC BY 4.0"),
-                "attribution": "Malaysia Open Data (data.gov.my), Ministry of Domestic Trade and Department of Statistics Malaysia.",
-                "collection": "Daily, by premise and item",
-                "coverage": f"{meta.get('months', '').split(',')[0]} to {meta.get('months', '').split(',')[-1]}",
-            },
-            {
-                "source_name": "Department of Statistics Malaysia",
-                "dataset_name": "Consumer Price Index",
-                "source_url": "https://www.dosm.gov.my/",
-                "description": "Official inflation statistics, presented separately and not mixed with retail observations.",
-                "license": "Per DOSM terms of use",
-                "attribution": "Department of Statistics Malaysia.",
-                "collection": "Monthly",
-                "coverage": "Reference series only",
-            },
+                "attribution": "Malaysia Open Data (data.gov.my), Ministry of Domestic Trade and DOSM.",
+                "coverage": meta.get("months", "").replace(",", " to "),
+                "last_updated": db.latest_date(),
+            }
         ],
         "processing": {
             "ingested_months": meta.get("months", "").split(","),
@@ -197,6 +218,9 @@ def data_sources():
             "invalid_prices_rejected": True,
             "duplicate_rule": "Exact duplicates on (date, premise, item, price) removed.",
             "aggregation": "Geographic averages are unweighted means of premise-level observations in the period.",
+            "excluded_unknown_item_observations": meta.get(
+                "excluded_unknown_item_observations"
+            ),
         },
     }
 
@@ -529,6 +553,18 @@ def trends(
     granularity: Literal["monthly", "weekly", "daily"] = "monthly",
     state: str | None = Query(None, max_length=60),
 ):
+    return db.cached(
+        f"trends:{item}:{months}:{granularity}:{state}",
+        300,
+        _trends,
+        item,
+        months,
+        granularity,
+        state,
+    )
+
+
+def _trends(item: int, months: int, granularity: str, state: str | None):
     if granularity != "monthly" and state:
         raise HTTPException(
             400, "Daily and weekly series are available at national level only. Use monthly for a state."
@@ -633,6 +669,10 @@ def location_states():
 def locations_compare(
     item: int, month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$")
 ):
+    return db.cached(f"locations:{item}:{month}", 300, _locations_compare, item, month)
+
+
+def _locations_compare(item: int, month: str | None):
     period = month or _latest_complete()
     if not db.scalar(
         "SELECT 1 FROM obs_monthly_national WHERE item_code = ? AND month = ?", (item, period)
@@ -659,75 +699,18 @@ def locations_compare(
 # --------------------------------------------------------------------------
 # forecast
 # --------------------------------------------------------------------------
-def _forecast_models(y: list[float], horizon: int) -> dict:
-    """Chronological backtest of simple, explainable baselines.
-
-    Only methods that can be validated on this dataset are reported. No
-    accuracy figure is invented: every metric below comes from the backtest.
-    """
-    n = len(y)
-    test_size = min(3, max(1, n // 6))
-    train, test = y[: n - test_size], y[n - test_size :]
-    results = []
-
-    def seasonal_naive(history: list[float], steps: int) -> list[float]:
-        return [history[len(history) - 12 + i] if len(history) >= 12 else history[-1] for i in range(steps)]
-
-    def last_value(history: list[float], steps: int) -> list[float]:
-        return [history[-1]] * steps
-
-    def linear(history: list[float], steps: int) -> list[float]:
-        slope, intercept = ols_fit([float(i) for i in range(len(history))], history)
-        base = len(history)
-        return [intercept + slope * (base + i) for i in range(steps)]
-
-    candidates = [
-        ("Seasonal naive (lag 12)", "baseline", seasonal_naive),
-        ("Last observed value", "baseline", last_value),
-        ("Linear trend (OLS)", "trend", linear),
-    ]
-    for name, family, fn in candidates:
-        predicted = fn(train, len(test))
-        results.append(
-            {
-                "model": name,
-                "family": family,
-                "mae": mae(test, predicted),
-                "rmse": rmse(test, predicted),
-                "mape": mape(test, predicted),
-                "test_predictions": predicted,
-            }
-        )
-    usable = [r for r in results if r["mape"] is not None]
-    best = min(usable or results, key=lambda r: r["mae"])
-    fn = {
-        "Seasonal naive (lag 12)": seasonal_naive,
-        "Last observed value": last_value,
-        "Linear trend (OLS)": linear,
-    }[best["model"]]
-    predicted = fn(y, horizon)
-    residuals = [abs(t - p) for t, p in zip(test, best["test_predictions"])]
-    sigma = max(1e-9, rmse(test, best["test_predictions"]))
-    return {
-        "backtest": {
-            "test_size_months": test_size,
-            "train_size_months": len(train),
-            "metrics": [{k: r[k] for k in ("model", "family", "mae", "rmse", "mape")} for r in results],
-        },
-        "selected_model": best["model"],
-        "forecast_fn": fn,
-        "predicted": predicted,
-        "interval": sigma * 1.96,
-        "residual_abs_max": max(residuals) if residuals else None,
-    }
-
-
 @app.get("/api/forecast")
 def forecast(
     item: int,
     state: str | None = Query(None, max_length=60),
     horizon: int = Query(6, ge=1, le=12),
 ):
+    return db.cached(
+        f"forecast:{item}:{state}:{horizon}", 120, _forecast_impl, item, state, horizon
+    )
+
+
+def _forecast_impl(item: int, state: str | None, horizon: int):
     series = _series_for_item(item, state, 36)
     item_row = db.row("SELECT item, unit FROM items WHERE item_code = ?", (item,))
     if not item_row:
@@ -743,7 +726,7 @@ def forecast(
             "history": series,
         }
     y = [r["avg_price"] for r in series]
-    model = _forecast_models(y, horizon)
+    model = run_forecast(y, horizon)
     ideal = ols_fit([float(i) for i in range(len(y))], y)
     points = []
     for i in range(1, horizon + 1):
@@ -769,14 +752,24 @@ def forecast(
         ],
         "forecast": points,
         "model": model["selected_model"],
-        "model_version": "1.0.0",
+        "model_family": model["family"],
+        "model_version": "1.1.0",
+        "library_versions": model["library_versions"],
         "training_period": {
             "start": series[0]["month"],
             "end": series[-1]["month"],
             "months": len(series),
         },
-        "backtest": model["backtest"],
-        "interval_note": "Prediction interval is ±1.96 × backtest RMSE. It is an estimate, not a market price.",
+        "backtest": {
+            "test_size_months": model["test_size_months"],
+            "train_size_months": model["train_size_months"],
+            "metrics": model["metrics"],
+        },
+        "skipped_models": model["skipped"],
+        "interval_note": (
+            "Prediction interval is ±1.96 × the selected model's backtest RMSE. "
+            "It is an estimate, not a market price."
+        ),
         "trend_slope_per_month": ideal[0],
     }
 
@@ -787,7 +780,7 @@ def forecast(
 @app.get("/api/anomalies")
 def anomalies(
     item: int | None = None,
-    method: Literal["iqr", "zscore"] = "iqr",
+    method: Literal["iqr", "zscore", "isolation_forest"] = "iqr",
     window: int = Query(30, ge=7, le=90),
     limit: int = Query(40, ge=5, le=200),
 ):
@@ -807,7 +800,12 @@ def _anomalies(item, method, window, limit) -> dict:
     if not item_row:
         return {"available": False, "reason": "No observations are available.", "observations": []}
 
-    cutoff = db.scalar("SELECT date(MAX(date), ?) FROM obs_recent", (f"-{window} days",))
+    latest = db.latest_date()
+    cutoff = (
+        (dt.date.fromisoformat(latest) - dt.timedelta(days=window)).isoformat()
+        if latest
+        else None
+    )
     snapshots = db.rows(
         """
         SELECT r.date, r.price, r.premise_code,
@@ -850,7 +848,7 @@ def _anomalies(item, method, window, limit) -> dict:
                             "context_observations": len(prices),
                         }
                     )
-        else:
+        elif method == "zscore":
             values = describe(prices)
             if not values["sd"] or not values["median"]:
                 continue
@@ -866,6 +864,28 @@ def _anomalies(item, method, window, limit) -> dict:
                             "upper_bound": values["mean"] + 3 * values["sd"],
                             "score": abs(z),
                             "score_label": "z-score",
+                            "context_observations": len(prices),
+                        }
+                    )
+        else:
+            # Isolation Forest (scikit-learn) over the state's price distribution.
+            if len(prices) < 20:
+                continue
+            med = quantiles(prices)[1]
+            lower, _, _, upper = iqr_flags(prices)
+            labels, scores = isolation_flags(prices)
+            for o, label, score in zip(obs, labels, scores):
+                relative = abs(o["price"] - med) / med if med else 0
+                outside = o["price"] < lower or o["price"] > upper
+                if label == -1 and outside and relative >= 0.15:
+                    flagged.append(
+                        {
+                            **o,
+                            "state_median": med,
+                            "lower_bound": max(0.0, lower),
+                            "upper_bound": upper,
+                            "score": score,
+                            "score_label": "Isolation Forest",
                             "context_observations": len(prices),
                         }
                     )

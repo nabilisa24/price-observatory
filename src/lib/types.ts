@@ -206,13 +206,24 @@ export type ForecastResponse = {
     upper_interval: number;
   }[];
   model?: string;
+  model_family?: string;
   model_version?: string;
+  library_versions?: Record<string, string>;
   training_period?: { start: string; end: string; months: number };
   backtest?: {
     test_size_months: number;
     train_size_months: number;
-    metrics: { model: string; family: string; mae: number; rmse: number; mape: number | null }[];
+    metrics: {
+      model: string;
+      family: string;
+      mae: number;
+      rmse: number;
+      mape: number | null;
+      eligible: boolean;
+      note: string | null;
+    }[];
   };
+  skipped_models?: { model: string; reason: string }[];
   interval_note?: string;
   trend_slope_per_month?: number;
 };
@@ -237,7 +248,7 @@ export type AnomalyResponse = {
   available: boolean;
   reason?: string;
   item?: { item_code: number; item: string; unit: string; item_group: string };
-  method?: "iqr" | "zscore";
+  method?: "iqr" | "zscore" | "isolation_forest";
   window_days?: number;
   period?: { start: string; end: string };
   observations_considered?: number;

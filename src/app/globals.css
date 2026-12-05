@@ -4,11 +4,14 @@
   --color-paper: #f5f2e9;
   --color-surface: #fffef9;
   --color-ink: #302e27;
-  --color-muted: #77746b;
+  /* #77746B is 4.17:1 on paper; darkened slightly to meet WCAG AA for body text. */
+  --color-muted: #6b685f;
   --color-primary: #183d32;
   --color-olive: #78866b;
   --color-positive: #28734c;
   --color-warning: #c16f4a;
+  /* Terracotta text tone for AA contrast; warning remains for borders and chart marks. */
+  --color-warning-ink: #9e4e2e;
   --color-negative: #b94b42;
   --color-line: #ddd9ce;
   --color-line-strong: #c9c4b6;

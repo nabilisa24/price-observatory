@@ -47,9 +47,15 @@ async function shootAt(page, target, file, offset = -40) {
   await settle(page, 1400);
   await shootAt(page, page.locator("[data-chart=state-map]"), "locations.png", -220);
 
-  await page.goto(BASE + "/forecast", { waitUntil: "networkidle" });
-  await settle(page, 1400);
-  await shootAt(page, page.locator("figure").first(), "forecast.png", -205);
+  // The forecast story needs the full model table in frame.
+  const tall = await browser.newPage({
+    viewport: { width: 1440, height: 1380 },
+    deviceScaleFactor: 1,
+  });
+  await tall.goto(BASE + "/forecast", { waitUntil: "networkidle" });
+  await settle(tall, 1400);
+  await shootAt(tall, tall.locator("figure").first(), "forecast.png", -205);
+  await tall.close();
 
   await page.goto(BASE + "/anomalies", { waitUntil: "networkidle" });
   await settle(page, 1400);

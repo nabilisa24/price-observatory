@@ -33,7 +33,7 @@ export function Change({
 export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "warning" | "positive" | "negative" }) {
   const tones = {
     neutral: "border-line-strong text-muted",
-    warning: "border-warning/50 text-warning",
+    warning: "border-warning/50 text-warning-ink",
     positive: "border-positive/40 text-positive",
     negative: "border-negative/40 text-negative",
   };

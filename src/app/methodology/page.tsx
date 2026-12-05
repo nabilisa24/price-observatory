@@ -17,8 +17,8 @@ type Sources = {
     description: string;
     license: string;
     attribution: string;
-    collection: string;
     coverage: string;
+    last_updated: string | null;
   }[];
   processing: {
     ingested_months: string[];
@@ -26,6 +26,7 @@ type Sources = {
     invalid_prices_rejected: boolean;
     duplicate_rule: string;
     aggregation: string;
+    excluded_unknown_item_observations: string | null;
   };
 };
 
@@ -38,6 +39,7 @@ const SECTIONS = [
   ["forecast", "Forecasting method"],
   ["anomaly", "Anomaly detection"],
   ["basket", "Basket method"],
+  ["privacy", "Privacy & scope"],
   ["access", "Accessibility"],
 ];
 
@@ -82,7 +84,7 @@ export default async function MethodologyPage() {
               {SECTIONS.map(([id, label], i) => (
                 <li key={id}>
                   <a href={`#${id}`} className="flex gap-3 text-muted hover:text-primary">
-                    <span className="num text-[10px] text-muted/60">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="num text-[10px] text-muted">{String(i + 1).padStart(2, "0")}</span>
                     {label}
                   </a>
                 </li>
@@ -117,18 +119,23 @@ export default async function MethodologyPage() {
                   <p className="mt-2 text-[12.5px] leading-relaxed text-muted">{s.description}</p>
                   <dl className="mt-3 grid gap-x-6 gap-y-1.5 border-t border-line pt-2 text-[11px] sm:grid-cols-3">
                     <div>
-                      <dt className="text-muted/80">Licence</dt>
+                      <dt className="text-muted">Licence</dt>
                       <dd className="text-ink">{s.license}</dd>
                     </div>
                     <div>
-                      <dt className="text-muted/80">Collection</dt>
-                      <dd className="text-ink">{s.collection}</dd>
+                      <dt className="text-muted">Coverage used here</dt>
+                      <dd className="num text-ink">{s.coverage ?? "—"}</dd>
                     </div>
                     <div>
-                      <dt className="text-muted/80">Coverage used here</dt>
-                      <dd className="num text-ink">{s.coverage}</dd>
+                      <dt className="text-muted">Data through</dt>
+                      <dd className="num text-ink">
+                        {s.last_updated ? shortDate(s.last_updated) : "Reference only"}
+                      </dd>
                     </div>
                   </dl>
+                  <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
+                    {s.attribution}
+                  </p>
                 </article>
               ))}
             </div>
@@ -160,7 +167,7 @@ export default async function MethodologyPage() {
                   <li>High-frequency price changes for specific surveilled items.</li>
                   <li>Differences between states and premises for the same item code and unit.</li>
                   <li>Observations that sit far outside their local comparison range.</li>
-                  <li>Simple, backtested projections of a monthly series.</li>
+                  <li>Backtested projections from baselines, ARIMA and gated ML candidates.</li>
                 </ul>
               </div>
               <div>
@@ -184,26 +191,32 @@ export default async function MethodologyPage() {
             <h2 className="border-t border-line-strong pt-4 font-serif text-[26px]">Processing</h2>
             <ol className="mt-4 space-y-3 text-[12.5px] leading-relaxed text-muted">
               <li>
-                <span className="num mr-2 text-[10px] text-muted/60">01</span>
+                <span className="num mr-2 text-[10px] text-muted">01</span>
                 Monthly PriceCatcher CSV files and the item and premise lookup tables are downloaded
                 from data.gov.my. The raw files are retained unchanged in{" "}
                 <code className="border border-line bg-surface px-1 text-[11px]">data/raw</code>.
               </li>
               <li>
-                <span className="num mr-2 text-[10px] text-muted/60">02</span>
+                <span className="num mr-2 text-[10px] text-muted">02</span>
                 Observation dates are normalised to ISO <code className="num text-[11px]">YYYY-MM-DD</code>;
                 prices are cast to numbers. Non-positive or unparseable prices are rejected and never
                 silently defaulted.
               </li>
               <li>
-                <span className="num mr-2 text-[10px] text-muted/60">03</span>
+                <span className="num mr-2 text-[10px] text-muted">03</span>
                 Exact duplicate rows on (date, premise, item, price) are removed before aggregation.
                 Item and premise codes are resolved through the official lookup tables.
               </li>
               <li>
-                <span className="num mr-2 text-[10px] text-muted/60">04</span>
+                <span className="num mr-2 text-[10px] text-muted">04</span>
                 Currency is kept in Malaysian Ringgit (RM) with the source precision. No conversion,
                 deflation or imputation is applied to observed prices.
+              </li>
+              <li>
+                <span className="num mr-2 text-[10px] text-muted">05</span>
+                Observations whose item code has no name or unit in the official lookup are excluded
+                from every aggregate. They stay in the unchanged raw CSVs and are counted in the
+                processing record; a product that cannot be defined cannot be compared.
               </li>
             </ol>
             {sources && (
@@ -211,6 +224,11 @@ export default async function MethodologyPage() {
                 {sources.processing.duplicate_rule} Last processing run:{" "}
                 <span className="num">{shortDate(sources.processing.processed_at)}</span>. Months
                 ingested: <span className="num">{sources.processing.ingested_months.join(", ")}</span>.
+                {sources.processing.excluded_unknown_item_observations
+                  ? ` ${Number(
+                      sources.processing.excluded_unknown_item_observations,
+                    ).toLocaleString("en-MY")} observations were excluded for undefined item codes.`
+                  : ""}
               </p>
             )}
           </section>
@@ -259,7 +277,8 @@ export default async function MethodologyPage() {
               from that product&apos;s ranking. A basket line with no observation is excluded from the
               total and reported as missing. Partial months are labelled and excluded from
               month-on-month or year-on-year comparisons. Series with fewer than 14 monthly points
-              are not forecast.
+              are not forecast, and machine-learning candidates need 24 training months before they
+              can be selected.
             </p>
             <p className="mt-3 max-w-[80ch] text-[12.5px] leading-relaxed text-muted">
               Where a mean rests on few observations, the count is shown next to it. This is
@@ -270,36 +289,41 @@ export default async function MethodologyPage() {
           <section id="forecast" className="scroll-mt-8">
             <h2 className="border-t border-line-strong pt-4 font-serif text-[26px]">Forecasting method</h2>
             <p className="mt-3 max-w-[80ch] text-[12.5px] leading-relaxed text-muted">
-              Models are fitted to the monthly national or state mean series. Candidate methods are
-              seasonal naive (same month one year earlier, the baseline), last observed value and a
-              linear trend fitted by ordinary least squares.
+              Models are fitted to the monthly national or state mean series. Candidates are seasonal
+              naive (same month one year earlier), last observed value, linear trend (OLS), ARIMA(1,1,0)
+              via statsmodels, a random forest (scikit-learn) and XGBoost. The machine-learning models
+              use lagged price features and recursive multi-step prediction.
             </p>
             <p className="mt-3 max-w-[80ch] text-[12.5px] leading-relaxed text-muted">
-              Evaluation is strictly chronological: the final three months are withheld, predicted in
-              order, and scored with MAE, RMSE and MAPE. No random split is used and no future value
-              enters training. The candidate with the lowest backtest MAE is selected for the
-              displayed projection. The prediction interval is ±1.96 × backtest RMSE.
+              Evaluation is strictly chronological: the final months are withheld, predicted in order,
+              and scored with MAE, RMSE and MAPE. No random split is used and no future value enters
+              training. The eligible candidate with the lowest backtest MAE is selected for the
+              displayed projection. The prediction interval is ±1.96 × its backtest RMSE.
             </p>
             <p className="mt-3 max-w-[80ch] text-[12.5px] leading-relaxed text-muted">
-              Only the baseline family is implemented in this build. ARIMA, random forest and XGBoost
-              are listed in the product roadmap; until they are evaluated on the same chronological
-              split, no accuracy is claimed for them and no forecast is labelled with their names.
+              With fewer than 24 monthly points, machine-learning candidates are reported for
+              transparency but marked as limited history and cannot be selected: a handful of lagged
+              observations is not enough to train them responsibly. The current PriceCatcher window
+              therefore selects an explainable baseline or ARIMA.
             </p>
           </section>
 
           <section id="anomaly" className="scroll-mt-8">
             <h2 className="border-t border-line-strong pt-4 font-serif text-[26px]">Anomaly detection</h2>
             <p className="mt-3 max-w-[80ch] text-[12.5px] leading-relaxed text-muted">
-              Two transparent univariate methods are available. The interquartile range method flags
+              Three server-side methods are available. The interquartile range method flags
               observations below Q1 − 1.5 × IQR or above Q3 + 1.5 × IQR for the same product and
               state. The z-score method flags observations at or beyond three standard deviations from
-              the state mean. Comparisons use a 7, 30 or 90 day window.
+              the state mean. Isolation Forest (scikit-learn, 2% contamination) scores each price
+              within its product/state window and flags outliers that also fall outside the robust
+              range. Every method also requires at least a 15% deviation from the state median.
+              Comparisons use a 7, 30 or 90 day window.
             </p>
             <p className="mt-3 max-w-[80ch] border-l-2 border-negative/50 pl-3 text-[12.5px] leading-relaxed text-muted">
               A statistical outlier is not evidence of price manipulation, illegality or data error.
               Differences in package size, grade, outlet type, promotions, local supply and data entry
-              can all produce an unusual observation. Each flagged row links to its source record for
-              inspection.
+              can all produce an unusual observation. Each flagged row is labelled a potential unusual
+              observation and links to its source record for inspection.
             </p>
           </section>
 
@@ -310,6 +334,21 @@ export default async function MethodologyPage() {
               latest complete month for each state. Products with no observation in a state that month
               are excluded and reported as missing; they are never treated as zero-priced. States
               with incomplete baskets are ranked separately from complete ones.
+            </p>
+          </section>
+
+          <section id="privacy" className="scroll-mt-8">
+            <h2 className="border-t border-line-strong pt-4 font-serif text-[26px]">Privacy &amp; scope</h2>
+            <p className="mt-3 max-w-[80ch] text-[12.5px] leading-relaxed text-muted">
+              The application has no accounts, no tracking cookies, no contact forms and no payment
+              processing. It does not collect personal data. The only stored data is the published
+              PriceCatcher dataset and its derived aggregates on the host running the API.
+            </p>
+            <p className="mt-3 max-w-[80ch] text-[12.5px] leading-relaxed text-muted">
+              No government crest, logo or official branding is used. This is an independent
+              analytical interface, not an official product of KPDN, DOSM or data.gov.my, and it does
+              not replace the Consumer Price Index. Source attribution is retained wherever the data
+              appears.
             </p>
           </section>
 

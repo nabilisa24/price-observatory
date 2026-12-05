@@ -238,6 +238,11 @@ export function LocationWorkbench({
             population-weighted. Lowest and highest records are kept as published and can include
             data-entry errors; use the product page to inspect them.
           </p>
+          <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
+            Source: PriceCatcher, Ministry of Domestic Trade and DOSM, via data.gov.my (CC BY 4.0).
+            State means are unweighted across premises; the lowest price in a state does not represent
+            every outlet.
+          </p>
         </>
       )}
     </div>

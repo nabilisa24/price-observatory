@@ -80,6 +80,17 @@ CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT
 );
+CREATE TABLE IF NOT EXISTS data_sources (
+  source_id    INTEGER PRIMARY KEY,
+  source_name  TEXT NOT NULL,
+  dataset_name TEXT NOT NULL,
+  source_url   TEXT NOT NULL,
+  last_updated TEXT,
+  attribution  TEXT NOT NULL,
+  license      TEXT,
+  coverage     TEXT,
+  description  TEXT
+);
 CREATE TABLE IF NOT EXISTS ingested_months (
   month        TEXT PRIMARY KEY,
   rows         INTEGER,
@@ -166,7 +177,9 @@ def ingest_month(conn: sqlite3.Connection, path: str, cutoff: str) -> dict[str, 
         INSERT OR REPLACE INTO obs_monthly
         SELECT s.item_code, p.state, ?, AVG(s.price), MIN(s.price), MAX(s.price),
                COUNT(*), COUNT(DISTINCT s.premise_code)
-        FROM staging_dedup s JOIN premises p ON p.premise_code = s.premise_code
+        FROM staging_dedup s
+        JOIN premises p ON p.premise_code = s.premise_code
+        JOIN items i ON i.item_code = s.item_code AND i.item_code > 0
         WHERE p.state IS NOT NULL AND p.state <> ''
         GROUP BY s.item_code, p.state
         """,
@@ -175,22 +188,28 @@ def ingest_month(conn: sqlite3.Connection, path: str, cutoff: str) -> dict[str, 
     conn.execute(
         """
         INSERT OR REPLACE INTO obs_monthly_national
-        SELECT item_code, ?, AVG(price), MIN(price), MAX(price), COUNT(*),
-               COUNT(DISTINCT premise_code)
-        FROM staging_dedup GROUP BY item_code
+        SELECT s.item_code, ?, AVG(s.price), MIN(s.price), MAX(s.price), COUNT(*),
+               COUNT(DISTINCT s.premise_code)
+        FROM staging_dedup s
+        JOIN items i ON i.item_code = s.item_code AND i.item_code > 0
+        GROUP BY s.item_code
         """,
         (month,),
     )
     conn.execute(
         """
         INSERT OR REPLACE INTO obs_daily
-        SELECT item_code, date, AVG(price), COUNT(*)
-        FROM staging_dedup GROUP BY item_code, date
+        SELECT s.item_code, s.date, AVG(s.price), COUNT(*)
+        FROM staging_dedup s
+        JOIN items i ON i.item_code = s.item_code AND i.item_code > 0
+        GROUP BY s.item_code, s.date
         """
     )
+    # Raw rows are retained only when the item has an official definition.
     conn.execute(
         "INSERT OR IGNORE INTO obs_recent SELECT date, premise_code, item_code, price "
-        "FROM staging_dedup WHERE date >= ?",
+        "FROM staging_dedup WHERE date >= ? AND item_code IN "
+        "(SELECT item_code FROM items WHERE item_code > 0)",
         (cutoff,),
     )
     conn.execute("DROP TABLE staging")
@@ -205,6 +224,67 @@ def recent_cutoff() -> str:
     year, month = map(int, latest.split("-"))
     last_day = dt.date(year, month, calendar.monthrange(year, month)[1])
     return (last_day - dt.timedelta(days=RECENT_DAYS)).isoformat()
+
+
+def seed_data_sources(conn: sqlite3.Connection) -> None:
+    """Record where every byte comes from. Update timestamps are data dates, never invented."""
+    meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+    months = [m for m in meta.get("months", "").split(",") if m]
+    latest = conn.execute("SELECT MAX(date) FROM obs_daily").fetchone()[0]
+    coverage = f"{months[0]} to {months[-1]}" if months else None
+    rows = [
+        (
+            1,
+            "Ministry of Domestic Trade (KPDN)",
+            "PriceCatcher: Transactional Records",
+            "https://data.gov.my/data-catalogue/pricecatcher",
+            latest,
+            "Malaysia Open Data (data.gov.my), Ministry of Domestic Trade and "
+            "Department of Statistics Malaysia.",
+            "CC BY 4.0",
+            coverage,
+            "Daily premise-level retail price observations collected and verified by "
+            "groundstaff for price surveillance.",
+        ),
+        (
+            2,
+            "Ministry of Domestic Trade (KPDN)",
+            "PriceCatcher Item and Premise Lookup Tables",
+            "https://data.gov.my/data-catalogue/lookup_item",
+            latest,
+            "Malaysia Open Data (data.gov.my), Ministry of Domestic Trade.",
+            "CC BY 4.0",
+            coverage,
+            "Item units, categories, premise names, districts and states used to resolve item "
+            "and premise codes.",
+        ),
+        (
+            3,
+            "Department of Statistics Malaysia (DOSM)",
+            "Malaysia administrative boundaries (state)",
+            "https://github.com/dosm-malaysia/data-open",
+            None,
+            "Department of Statistics Malaysia open geodata repository.",
+            "See repository licence",
+            "16 states and federal territories",
+            "State GeoJSON used only to draw the choropleth; it carries no price data.",
+        ),
+        (
+            4,
+            "Department of Statistics Malaysia (DOSM)",
+            "Consumer Price Index (reference only)",
+            "https://www.dosm.gov.my/",
+            None,
+            "Department of Statistics Malaysia.",
+            "Per DOSM terms of use",
+            "Not ingested",
+            "Official inflation statistics. Referenced for context only; retail observations "
+            "here are not CPI and do not replace it.",
+        ),
+    ]
+    conn.executemany(
+        "INSERT OR REPLACE INTO data_sources VALUES (?,?,?,?,?,?,?,?,?)", rows
+    )
 
 
 def main() -> int:
@@ -242,6 +322,7 @@ def main() -> int:
     conn.execute("INSERT OR REPLACE INTO meta VALUES ('processed_at', ?)", (dt.datetime.now().isoformat(timespec="seconds"),))
     conn.execute("INSERT OR REPLACE INTO meta VALUES ('source_url', 'https://data.gov.my/data-catalogue/pricecatcher')")
     conn.execute("INSERT OR REPLACE INTO meta VALUES ('license', 'CC BY 4.0 - data.gov.my / Ministry of Domestic Trade')")
+    seed_data_sources(conn)
     conn.commit()
     conn.execute("ANALYZE")
     conn.commit()

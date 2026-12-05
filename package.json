@@ -7,12 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "api": ".venv/Scripts/python.exe -m uvicorn main:app --app-dir services/api --reload-dir services/api --port 8000",
+    "api": ".venv\\Scripts\\python.exe -m uvicorn main:app --app-dir services/api --reload-dir services/api --port 8000",
     "etl": "python etl/download.py && python etl/ingest.py",
-    "test:api": ".venv/Scripts/python.exe services/api/smoke_test.py",
+    "test:api": ".venv\\Scripts\\python.exe services/api/smoke_test.py",
     "test:ui": "node scripts/ui-test.cjs",
     "shots": "node scripts/shots.cjs",
-    "shots:portfolio": "node scripts/portfolio-shots.cjs"
+    "shots:portfolio": "node scripts/portfolio-shots.cjs",
+    "backup": ".venv\\Scripts\\python.exe etl/backup.py",
+    "migrate": ".venv\\Scripts\\python.exe etl/migrate.py"
   },
   "dependencies": {
     "echarts": "^6.1.0",

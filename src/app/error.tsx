@@ -12,7 +12,7 @@ export default function ErrorPage({
   return (
     <div className="px-6 pb-24 md:px-10 xl:px-14">
       <div className="max-w-[62ch] border-t border-line-strong pt-8">
-        <p className="kicker text-warning">Something went wrong</p>
+        <p className="kicker text-warning-ink">Something went wrong</p>
         <h1 className="mt-3 font-serif text-[32px] leading-tight">This page could not be rendered.</h1>
         <p className="mt-3 text-[13.5px] leading-relaxed text-muted">
           {error.message ||

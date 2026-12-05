@@ -71,7 +71,7 @@ export function Panel({ children, className = "" }: { children: ReactNode; class
 export function SourceNote({ children }: { children: ReactNode }) {
   return (
     <p className="mt-3 text-[10.5px] leading-relaxed text-muted">
-      <span className="mr-1.5 font-semibold uppercase tracking-[0.12em] text-muted/80">Source</span>
+      <span className="mr-1.5 font-semibold uppercase tracking-[0.12em] text-muted">Source</span>
       {children}
     </p>
   );

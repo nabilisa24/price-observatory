@@ -6,11 +6,12 @@ Exits non-zero on the first failed assertion.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
 
-BASE = "http://127.0.0.1:8000/api"
+BASE = os.environ.get("PRICE_API_BASE", "http://127.0.0.1:8000") + "/api"
 
 
 def get(path: str):
@@ -85,14 +86,35 @@ def main() -> int:
     forecast = get(f"/forecast?item={item}&horizon=6")
     check(forecast["available"], "forecast unavailable for a well-covered item")
     check(len(forecast["forecast"]) == 6, "forecast horizon wrong")
-    check(len(forecast["backtest"]["metrics"]) >= 2, "backtest metrics missing")
-    check(forecast["model"] in {m["model"] for m in forecast["backtest"]["metrics"]}, "unknown model")
-    print("forecast ok:", forecast["model"])
+    check(len(forecast["backtest"]["metrics"]) >= 5, "model evaluation is incomplete")
+    names = {m["model"] for m in forecast["backtest"]["metrics"]}
+    for required in ("Seasonal naive (lag 12)", "ARIMA (1,1,0)", "Random forest", "XGBoost"):
+        check(required in names, f"missing forecast candidate: {required}")
+    check(forecast["model"] in names, "selected model is not in the evaluation table")
+    check(bool(forecast["library_versions"]), "model library versions missing")
+    check(
+        any(not m["eligible"] for m in forecast["backtest"]["metrics"]),
+        "short series should mark ML candidates as limited history",
+    )
+    print("forecast ok:", forecast["model"], "|", ", ".join(sorted(names)))
 
     anomalies = get("/anomalies?method=iqr&window=30")
     check(anomalies["available"], "anomaly endpoint unavailable")
     check(anomalies["observations_considered"] > 0, "no observations considered")
     print("anomalies ok:", anomalies["flagged_total"], "flagged")
+
+    iforest = get("/anomalies?method=isolation_forest&window=30")
+    check(iforest["available"], "isolation forest endpoint unavailable")
+    check(iforest["method"] == "isolation_forest", "isolation forest method not applied")
+    print("isolation forest ok:", iforest["flagged_total"], "flagged")
+
+    sources = get("/data/sources")["sources"]
+    check(len(sources) >= 2, "source attribution is incomplete")
+    pricecatcher = next((s for s in sources if "PriceCatcher" in s["dataset_name"]), None)
+    check(pricecatcher is not None, "PriceCatcher source missing")
+    check("CC BY 4.0" in (pricecatcher.get("license") or ""), "PriceCatcher licence missing")
+    check(bool(pricecatcher.get("source_url")), "PriceCatcher URL missing")
+    print("sources ok:", len(sources), "records")
 
     basket = post(
         "/basket/compare",

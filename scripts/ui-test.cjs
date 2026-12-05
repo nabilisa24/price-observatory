@@ -62,13 +62,18 @@ function check(condition, label) {
   await page.getByRole("button", { name: "Z-score" }).click();
   await page.getByText(/z-score at or beyond/i).waitFor({ timeout: 15000 });
   check(await page.getByText(/z-score at or beyond/i).isVisible(), "anomaly method switches to z-score");
+  await page.getByRole("button", { name: "Isolation Forest" }).click();
+  await page.getByText(/Isolation Forest \(scikit-learn/i).waitFor({ timeout: 30000 });
+  check(await page.getByText(/Isolation Forest \(scikit-learn/i).isVisible(), "isolation forest method runs server-side");
 
-  // ---- Forecast: horizon switch ----
+  // ---- Forecast: horizon switch and model table ----
   await page.goto(BASE + "/forecast", { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "12 mo" }).click();
-  await page.getByText(/Estimates in figures/).waitFor({ timeout: 15000 });
+  await page.getByText(/Estimates in figures/).waitFor({ timeout: 30000 });
   check(await page.getByText(/Horizon/).first().isVisible(), "forecast provenance panel present");
   check(await page.getByText(/Estimates in figures/).isVisible(), "forecast figures render");
+  check(await page.getByText("ARIMA (1,1,0)").isVisible(), "ARIMA appears in the backtest table");
+  check(await page.getByText("Limited history").first().isVisible(), "ML candidates are gated on short history");
 
   // ---- Mobile navigation ----
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 } });

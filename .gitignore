@@ -46,3 +46,8 @@ next-env.d.ts
 /.venv/
 /screens/
 
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+

@@ -232,7 +232,7 @@ export function BasketWorkbench({ suggestions }: { suggestions: Candidate[] }) {
                   <span className="flex min-w-0 items-baseline gap-2">
                     <span className="text-[13px] text-ink">{state.state}</span>
                     {!state.complete && (
-                      <span className="border border-warning/50 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.06em] text-warning">
+                      <span className="border border-warning/50 px-1.5 py-0.5 text-[9px] uppercase tracking-[0.06em] text-warning-ink">
                         {state.items_expected - state.items_covered} missing
                       </span>
                     )}
@@ -293,7 +293,7 @@ export function BasketWorkbench({ suggestions }: { suggestions: Candidate[] }) {
                   </table>
                 </div>
                 {cheapest.missing.length > 0 && (
-                  <p className="mt-3 text-[10.5px] leading-relaxed text-warning">
+                  <p className="mt-3 text-[10.5px] leading-relaxed text-warning-ink">
                     Missing in {cheapest.state}: {cheapest.missing.map((m) => titleCase(m.item ?? "")).join(", ")}.
                     The total is incomplete and is ranked separately.
                   </p>
@@ -301,6 +301,7 @@ export function BasketWorkbench({ suggestions }: { suggestions: Candidate[] }) {
                 <p className="mt-3 border-t border-line pt-2 text-[10.5px] leading-relaxed text-muted">
                   Basket total = Σ(unit mean observed price × quantity). Unit means are state-level
                   monthly means from PriceCatcher; lines with no observation are excluded, not zero.
+                  Source: data.gov.my / Ministry of Domestic Trade and DOSM (CC BY 4.0).
                 </p>
               </div>
             )}

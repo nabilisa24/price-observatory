@@ -12,6 +12,7 @@ type Candidate = { item_code: number; item: string; unit: string; observations: 
 const METHODS = [
   { value: "iqr", label: "IQR" },
   { value: "zscore", label: "Z-score" },
+  { value: "isolation_forest", label: "Isolation Forest" },
 ];
 
 const WINDOWS = [
@@ -30,7 +31,7 @@ export function AnomalyWorkbench({
   initial: AnomalyResponse;
 }) {
   const [itemCode, setItemCode] = useState(initialItem.item_code);
-  const [method, setMethod] = useState<"iqr" | "zscore">("iqr");
+  const [method, setMethod] = useState<"iqr" | "zscore" | "isolation_forest">("iqr");
   const [windowDays, setWindowDays] = useState(30);
   const [data, setData] = useState<AnomalyResponse>(initial);
   const [loading, setLoading] = useState(false);
@@ -94,7 +95,7 @@ export function AnomalyWorkbench({
               label="Detection method"
               options={METHODS}
               value={method}
-              onChange={(value) => setMethod(value as "iqr" | "zscore")}
+              onChange={(value) => setMethod(value as "iqr" | "zscore" | "isolation_forest")}
             />
           </div>
           <div>
@@ -120,7 +121,7 @@ export function AnomalyWorkbench({
           <dl className="mt-5 grid grid-cols-2 gap-px border border-line bg-line lg:grid-cols-4">
             {[
               { label: "Observations examined", value: num(view.observations_considered ?? 0) },
-              { label: "Potential anomalies", value: num(view.flagged_total ?? 0) },
+              { label: "Potential unusual observations", value: num(view.flagged_total ?? 0) },
               {
                 label: "Above expected range",
                 value: num(view.direction?.high ?? 0),
@@ -141,7 +142,11 @@ export function AnomalyWorkbench({
             <span className="text-ink">{titleCase(selected.item)}</span> ·{" "}
             {shortDate(view.period?.start)} to {shortDate(view.period?.end)} ·{" "}
             {view.states_covered} states ·{" "}
-            {method === "iqr" ? "IQR outside 1.5 × the interquartile range" : "z-score at or beyond ±3"}
+            {method === "iqr"
+              ? "IQR outside 1.5 × the interquartile range"
+              : method === "zscore"
+                ? "z-score at or beyond ±3"
+                : "Isolation Forest (scikit-learn, 2% contamination) outside the robust range"}
           </p>
 
           {!view.available || view.observations.length === 0 ? (
@@ -195,7 +200,11 @@ export function AnomalyWorkbench({
                         <td className="num whitespace-nowrap px-4 py-2 text-right">
                           <span className={`inline-flex items-center gap-1.5 ${above ? "text-negative" : "text-positive"}`}>
                             <span aria-hidden="true" className="text-[8px]">{above ? "▲" : "▼"}</span>
-                            {o.score_label === "z-score" ? `${o.score.toFixed(1)} σ` : `${o.score.toFixed(1)}× IQR`}
+                            {o.score_label === "z-score"
+                              ? `${o.score.toFixed(1)} σ`
+                              : o.score_label === "Isolation Forest"
+                                ? o.score.toFixed(2)
+                                : `${o.score.toFixed(1)}× IQR`}
                           </span>
                           <span className="sr-only">{above ? "above" : "below"} expected range</span>
                         </td>
@@ -211,12 +220,15 @@ export function AnomalyWorkbench({
           )}
 
           <div className="mt-6 border border-warning/40 bg-warning/[0.04] p-5">
-            <p className="kicker text-warning">Interpretation</p>
+            <p className="kicker text-warning-ink">Interpretation</p>
             <p className="mt-2 max-w-[85ch] text-[12.5px] leading-relaxed text-muted">
               {view.caveat} Potential causes include data-entry error, a different package size or
               grade, a promotional price, outlet type, local supply conditions, or a genuine market
               change. Each row links to a real recorded observation; inspect its history before
               drawing a conclusion.
+            </p>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
+              Source: PriceCatcher, Ministry of Domestic Trade and DOSM, via data.gov.my (CC BY 4.0).
             </p>
           </div>
         </>

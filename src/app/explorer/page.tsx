@@ -129,7 +129,7 @@ export default async function ExplorerPage({
               type="search"
               defaultValue={search.q ?? ""}
               placeholder="e.g. rice, chicken, cooking oil"
-              className="w-full border border-line-strong bg-surface px-3 py-2 text-[13px] placeholder:text-muted/70 focus:border-primary"
+              className="w-full border border-line-strong bg-surface px-3 py-2 text-[13px] placeholder:text-muted focus:border-primary"
             />
           </div>
           <div className="md:col-span-3">
@@ -368,6 +368,10 @@ export default async function ExplorerPage({
           title="What this table does and does not say"
           description="A mean observation pools every premise that reported the same item and unit in the month. It does not weight by sales volume, and it does not adjust for differences in quality, location or outlet type."
         />
+        <p className="mt-3 text-[10.5px] leading-relaxed text-muted">
+          Source: PriceCatcher, Ministry of Domestic Trade and DOSM, via data.gov.my (CC BY 4.0).
+          These are retail observations, not official inflation statistics.
+        </p>
       </div>
     </div>
   );

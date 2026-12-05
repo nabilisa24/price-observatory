@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Local developer scripts run on Node, not in the Next bundle.
     "scripts/**",
+    // Python environment is not JavaScript source.
+    ".venv/**",
   ]),
 ]);
 

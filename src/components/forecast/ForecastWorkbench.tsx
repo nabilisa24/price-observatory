@@ -210,6 +210,14 @@ export function ForecastWorkbench({
                                 Selected
                               </span>
                             )}
+                            {!m.eligible && (
+                              <span
+                                className="ml-2 border border-line-strong px-1.5 py-0.5 text-[9px] uppercase tracking-[0.08em] text-muted"
+                                title={m.note ?? undefined}
+                              >
+                                Limited history
+                              </span>
+                            )}
                           </td>
                           <td className="num px-3 py-2 text-right">{m.mae.toFixed(3)}</td>
                           <td className="num px-3 py-2 text-right">{m.rmse.toFixed(3)}</td>
@@ -222,10 +230,16 @@ export function ForecastWorkbench({
                   </tbody>
                 </table>
               </div>
+              {view.skipped_models && view.skipped_models.length > 0 && (
+                <p className="mt-2 text-[10.5px] leading-relaxed text-warning-ink">
+                  Not evaluated: {view.skipped_models.map((s) => `${s.model} (${s.reason})`).join("; ")}
+                </p>
+              )}
               <p className="mt-3 text-[10.5px] leading-relaxed text-muted">
                 Training uses all but the last {view.backtest?.test_size_months} months; those months
                 are predicted in order to measure error. No random split is used. The model with the
-                lowest MAE is selected.
+                lowest MAE among eligible candidates is selected. Machine-learning candidates need at
+                least 24 training months before they can be selected.
               </p>
             </div>
 
@@ -234,6 +248,7 @@ export function ForecastWorkbench({
               <dl className="mt-2 space-y-2 text-[12px]">
                 {[
                   ["Model", view.model ?? "—"],
+                  ["Family", view.model_family ?? "—"],
                   ["Version", view.model_version ?? "—"],
                   ["Training period", `${monthLabel(view.training_period!.start)} – ${monthLabel(view.training_period!.end)}`],
                   ["Training months", num(view.training_period!.months)],
@@ -247,6 +262,13 @@ export function ForecastWorkbench({
                 ))}
               </dl>
               <p className="mt-3 text-[10.5px] leading-relaxed text-muted">{view.interval_note}</p>
+              {view.library_versions && (
+                <p className="num mt-2 text-[9.5px] leading-relaxed text-muted">
+                  {Object.entries(view.library_versions)
+                    .map(([name, version]) => `${name} ${version}`)
+                    .join(" · ")}
+                </p>
+              )}
               <div className="mt-4 border-l-2 border-warning/60 pl-3">
                 <p className="text-[10.5px] leading-relaxed text-muted">
                   {view.trend_slope_per_month !== undefined && (
