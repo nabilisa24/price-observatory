@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local developer scripts run on Node, not in the Next bundle.
+    "scripts/**",
   ]),
 ]);
 

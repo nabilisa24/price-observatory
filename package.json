@@ -6,9 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "api": ".venv/Scripts/python.exe -m uvicorn main:app --app-dir services/api --reload-dir services/api --port 8000",
+    "etl": "python etl/download.py && python etl/ingest.py",
+    "test:api": ".venv/Scripts/python.exe services/api/smoke_test.py",
+    "test:ui": "node scripts/ui-test.cjs",
+    "shots": "node scripts/shots.cjs"
   },
   "dependencies": {
+    "echarts": "^6.1.0",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -20,6 +26,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "playwright": "^1.65.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }
