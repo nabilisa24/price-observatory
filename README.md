@@ -151,7 +151,8 @@ The full checklist results and residual deployment work are recorded in
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 - **Not deployed.** The API needs a host with persistent disk for the ~600 MB store; Vercel alone
-  cannot run FastAPI or hold the database. The local build is complete and reproducible.
+  cannot run FastAPI or hold the database. A single-host Docker Compose stack (Caddy + Next + FastAPI
+  + SQLite) is ready in [`deploy/`](deploy/README.md); provisioning the server is the remaining step.
 - **MySQL is validated, not live.** The schema and loader were exercised against MariaDB 10.4 with a
   50k raw sample, and the full smoke test passed against it. A full raw load and a production DSN are
   the remaining deployment steps.
