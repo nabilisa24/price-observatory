@@ -4,6 +4,9 @@ The local build runs on SQLite. This document covers the production path (MySQL)
 the backup and rollback procedure, environment variables, and what still has to
 be done on the hosting side.
 
+For a single-host Docker Compose deployment (Caddy + Next + FastAPI + SQLite),
+see [`deploy/README.md`](../deploy/README.md).
+
 ## 1. Environment variables
 
 | Variable | Purpose | Default |

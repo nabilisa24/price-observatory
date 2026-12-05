@@ -1,0 +1,13 @@
+# Build context exclusions. Keep the Docker context small and avoid shipping data.
+.git
+.github
+.next
+.venv
+node_modules
+data
+docs
+screens
+__pycache__
+*.pyc
+*.log
+*.tsbuildinfo
